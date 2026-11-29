@@ -5,6 +5,12 @@
   Ass-AI-Agent — 버전 기록 (Changelog)
   파일을 수정할 때마다 아래에 새 버전 항목을 맨 위에 추가합니다. (버전: APP_VERSION 상수와 함께 갱신)
 
+  v1.6.0 (2026-11-30)
+  - 채점기준표가 지나치게 많이 요구하던 문제 개선: 4단계에 '채점 요구수준 설정' 추가
+  - 교사가 3문항('보통'의 기대 수준, '매우잘함'을 줄 학생, 학급의 현재 수준)에 답하면 요구수준(1 기초 중심 / 2 표준 / 3 심화)을 자동으로 정하고, 직접 지정도 가능 (응답이 없으면 표준)
+  - 요구수준별 단계 기준과 '과도한 요구 방지' 규칙(조건 나열 금지, 확정한 성취수준보다 높이지 않기, 문항에 없는 수행 요구 금지 등)을 채점기준표 생성·수정 프롬프트에 반영
+  - 설정은 이 브라우저에 저장되어 다음에도 유지되며, 생성된 채점기준표 기록에 사용한 요구수준을 함께 저장
+
   v1.5.2 (2026-11-22)
   - 3단계에서 평가과제 안을 선택하면 채점기준표 생성으로 이동하는 버튼이 활성화되도록 수정
 
@@ -160,6 +166,13 @@
   .teacher-field label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
     font-size:14px;font-weight:600;color:var(--ink);margin:0 0 6px;}
   .teacher-field .sub{margin:0 0 9px;}
+  /* 채점 요구수준(교사 성향) 설정 */
+  .demand-q{font-size:14px;font-weight:600;color:var(--ink);margin:12px 0 6px;}
+  .teacher-field .demand-opts label{font-weight:400;margin:0;align-items:flex-start;flex-wrap:nowrap;cursor:pointer;line-height:1.5;}
+  .demand-opts{display:flex;flex-direction:column;gap:5px;}
+  .demand-opts input{margin-top:3px;flex:0 0 auto;}
+  .demand-override{margin-top:14px;}
+  .demand-summary{margin-top:12px;}
   .teacher-field textarea,.teacher-field input[type=text],.teacher-field select{border-color:var(--field-border);}
   .teacher-field:has(textarea:disabled),.teacher-field:has(input:disabled){
     opacity:.65;background:#f7f5f0;border-color:var(--border);}
@@ -399,6 +412,40 @@
     <section class="panel hidden" id="step4">
       <h2>4단계 · 채점기준표 생성 (4단계 분석적 채점기준표)</h2>
       <div class="sub">선택한 평가과제 + 공식 성취수준(A/B/C) + 근거자료를 바탕으로 4단계(매우잘함/잘함/보통/노력요함) 채점기준표 2~3안을 제안합니다.</div>
+
+      <div class="teacher-field" id="demandField">
+        <label>채점 요구수준 설정 <span class="opt-badge">권장</span></label>
+        <div class="sub">채점기준표를 만들기 전에 선생님이 기대하시는 수준을 알려주세요. 응답에 따라 각 단계에서 학생에게 요구하는 정도를 조절합니다. 응답하지 않으면 '표준'으로 작성합니다.</div>
+        <div class="demand-q">1. '보통' 수준은 학생이 어느 정도 해내면 된다고 보시나요?</div>
+        <div class="demand-opts">
+          <label><input type="radio" name="demandQ1" value="1"> 핵심 요소 일부를 기본적인 수준에서 해내면 된다</label>
+          <label><input type="radio" name="demandQ1" value="2"> 핵심 요소 대부분을 해내면 된다</label>
+          <label><input type="radio" name="demandQ1" value="3"> 모든 요소를 정확하게 해내야 한다</label>
+        </div>
+        <div class="demand-q">2. '매우잘함'은 어떤 학생에게 주고 싶으신가요?</div>
+        <div class="demand-opts">
+          <label><input type="radio" name="demandQ2" value="1"> 과제를 충실하게 완성한 학생</label>
+          <label><input type="radio" name="demandQ2" value="2"> 정확하게 해내고 근거를 들어 설명한 학생</label>
+          <label><input type="radio" name="demandQ2" value="3"> 배운 내용을 새로운 상황에 확장·적용한 학생</label>
+        </div>
+        <div class="demand-q">3. 우리 반 학생들의 현재 수준은 어떤가요?</div>
+        <div class="demand-opts">
+          <label><input type="radio" name="demandQ3" value="1"> 기초를 다지는 단계</label>
+          <label><input type="radio" name="demandQ3" value="2"> 보통</label>
+          <label><input type="radio" name="demandQ3" value="3"> 높은 편</label>
+        </div>
+        <div class="demand-override">
+          <label for="demandOverride">요구수준 직접 지정</label>
+          <select id="demandOverride">
+            <option value="auto">자동 (위 응답 기준)</option>
+            <option value="1">1 · 기초 중심 (관대하게)</option>
+            <option value="2">2 · 표준</option>
+            <option value="3">3 · 심화 (엄격하게)</option>
+          </select>
+        </div>
+        <div class="orient-info demand-summary" id="demandSummary"></div>
+      </div>
+
       <div class="btnbar">
         <button class="secondary" id="btnBackTo3">이전</button>
         <button id="btnGenRubrics">채점기준표 생성</button>
@@ -867,8 +914,8 @@ function saveCfg(){
 
 /* ---------------- STEP NAV ---------------- */
 const STEP_IDS = ["step1","step2","step3","step4","step5"];
-const APP_VERSION = "1.5.2";
-const APP_VERSION_DATE = "2026-11-22";
+const APP_VERSION = "1.6.0";
+const APP_VERSION_DATE = "2026-11-30";
 const STEP_LABELS = ["① 성취기준","② 방법·지향","③ 평가과제","④ 채점기준표","⑤ 다운로드"];
 let currentStep = 0;
 function renderStepsNav(){
@@ -1701,6 +1748,107 @@ async function fixRubricDeficits(rubricVariants){
 }
 
 /* ---------------- STEP 4: 채점기준표 생성 ---------------- */
+/* ---------------- 채점 요구수준(교사 성향) ----------------
+   교사가 3문항에 답하면 요구수준(1 기초 중심 / 2 표준 / 3 심화)을 정하고, 채점기준표 생성·수정 프롬프트에
+   단계별 기준과 '과도한 요구 방지' 규칙으로 반영한다. 직접 지정이 응답보다 우선한다. 응답이 없으면 표준(2). */
+const DEMAND_LEVELS = {
+  1: { label: "기초 중심",
+       summary: "'보통'은 핵심 요소를 기본적인 수준에서 해내면 충족합니다. 상위 단계에도 확장·심화 과제를 요구하지 않습니다.",
+       guide: [
+         "'보통': 핵심 평가요소를 기본적인 수준에서 해낼 수 있으면 충족한다(완벽하거나 모든 요소를 갖출 필요 없음).",
+         "'잘함': 핵심 평가요소를 대체로 정확하게 해낼 수 있다.",
+         "'매우잘함': 핵심 평가요소를 정확하게 해내고 간단한 이유나 예를 덧붙일 수 있다. 확장·적용·창의·비판적 사고 같은 추가 과제는 요구하지 않는다.",
+         "'노력요함': 도움을 받거나 일부 요소만 해낼 수 있다.",
+         "한 칸에 담는 요구 조건은 1개로 하고, 꼭 필요할 때만 2개까지 쓴다."
+       ] },
+  2: { label: "표준",
+       summary: "'보통'은 핵심 요소 대부분을 해내면 충족합니다. '매우잘함'은 정확하고 근거가 분명한 수준이며, 과도한 확장은 요구하지 않습니다.",
+       guide: [
+         "'보통': 핵심 평가요소의 대부분을 해낼 수 있다.",
+         "'잘함': 핵심 평가요소를 정확하게 해내고 근거를 들 수 있다.",
+         "'매우잘함': 정확하고 근거가 분명하며 자신의 말로 설명하거나 배운 내용과 관련지을 수 있다(새로운 상황에의 확장까지 요구하지 않는다).",
+         "'노력요함': 도움을 받아 핵심 요소 일부를 해낼 수 있다.",
+         "한 칸에 담는 요구 조건은 최대 2개로 한다."
+       ] },
+  3: { label: "심화",
+       summary: "'보통'은 모든 핵심 요소를 정확하게 해내야 충족합니다. '매우잘함'은 새로운 상황에 확장·적용하는 수준입니다.",
+       guide: [
+         "'보통': 모든 핵심 평가요소를 정확하게 해낼 수 있다.",
+         "'잘함': 근거가 분명하고 체계적으로 해낼 수 있다.",
+         "'매우잘함': 배운 내용을 새로운 상황에 확장·적용하거나 여러 관점을 비교할 수 있다.",
+         "'노력요함': 핵심 요소 일부를 기본적인 수준에서 해낼 수 있다.",
+         "한 칸에 담는 요구 조건은 최대 3개로 한다."
+       ] }
+};
+const DEMAND_COMMON_RULES = [
+  "단계 사이의 차이는 같은 평가요소를 해내는 '정도'의 차이로 서술하고, 위 단계로 갈수록 새로운 조건을 계속 덧붙이지 않는다.",
+  "교사가 확정한 4단계 성취수준보다 요구 수준을 높이지 않는다.",
+  "평가 문항에서 실제로 요구하지 않은 수행(발표, 추가 자료 조사, 창작, 다른 단원 내용 등)을 채점 조건에 넣지 않는다.",
+  "'A하고, B하며, C할 수 있다'처럼 여러 조건을 나열해 한 칸을 길게 만들지 않는다.",
+  "해당 학년군 학생이 이 평가 시간 안에 해낼 수 있는 수준으로 쓴다."
+];
+const DEMAND_STORE_KEY = "pda_demand";
+
+function readDemandAnswers(){
+  const ans = {};
+  ["demandQ1","demandQ2","demandQ3"].forEach(n => {
+    const c = document.querySelector('input[name="' + n + '"]:checked');
+    if(c) ans[n] = Number(c.value);
+  });
+  return ans;
+}
+function computeDemand(){
+  const override = $("demandOverride") ? $("demandOverride").value : "auto";
+  const ans = readDemandAnswers();
+  const vals = Object.values(ans);
+  if(override !== "auto"){
+    return { level: Number(override), source: "direct", answered: vals.length };
+  }
+  if(!vals.length) return { level: 2, source: "default", answered: 0 };
+  const avg = vals.reduce((a,b)=>a+b,0) / vals.length;
+  const level = Math.min(3, Math.max(1, Math.round(avg)));   // 평균을 반올림: 2·2·3 → 2(표준), 2·3·3 → 3(심화)
+  return { level, source: "answers", answered: vals.length };
+}
+function renderDemandSummary(){
+  const box = $("demandSummary");
+  if(!box) return;
+  const d = computeDemand();
+  const info = DEMAND_LEVELS[d.level];
+  const how = d.source === "direct" ? "직접 지정"
+            : d.source === "answers" ? ("응답 " + d.answered + "개 기준")
+            : "응답 없음 — 기본값";
+  box.innerHTML = "";
+  box.appendChild(el("div",{class:"orient-desc"},["요구수준: " + d.level + " · " + info.label + " (" + how + ")"]));
+  box.appendChild(el("div",{class:"orient-basis"},[info.summary]));
+}
+function saveDemand(){
+  try{
+    localStorage.setItem(DEMAND_STORE_KEY, JSON.stringify({ answers: readDemandAnswers(), override: $("demandOverride").value }));
+  }catch(e){}
+}
+function loadDemand(){
+  try{
+    const raw = localStorage.getItem(DEMAND_STORE_KEY);
+    if(raw){
+      const s = JSON.parse(raw);
+      Object.entries(s.answers || {}).forEach(([n,v]) => {
+        const r = document.querySelector('input[name="' + n + '"][value="' + Number(v) + '"]');
+        if(r) r.checked = true;
+      });
+      if(s.override && $("demandOverride").querySelector('option[value="' + s.override + '"]')) $("demandOverride").value = s.override;
+    }
+  }catch(e){}
+  renderDemandSummary();
+}
+function buildDemandBlock(){
+  const d = computeDemand();
+  const info = DEMAND_LEVELS[d.level];
+  return "\n\n[채점 요구수준: " + d.level + " · " + info.label + " — 교사가 설정한 기대 수준이며 반드시 지켜야 합니다]\n" +
+    info.guide.map(g => "- " + g).join("\n") +
+    "\n[과도한 요구 방지 규칙 — 모든 안에 공통 적용]\n" +
+    DEMAND_COMMON_RULES.map(g => "- " + g).join("\n");
+}
+
 async function generateRubrics(){
   if(state.selectedTaskIdx < 0){ showMsg($("rubricGenMsg"), "먼저 3단계에서 평가과제를 선택해주세요.", "err"); return; }
   const btn = $("btnGenRubrics"); btn.disabled = true;
@@ -1709,7 +1857,8 @@ async function generateRubrics(){
     const task = state.taskVariants[state.selectedTaskIdx];
     const system = "당신은 대한민국 초등학교 교사를 돕는 평가도구 설계 전문가입니다. 4단계(매우잘함/잘함/보통/노력요함) 분석적 채점기준표를 채점 요소별로 작성합니다. 공식 성취수준(A/B/C) 서술을 그대로 베끼지 말고 4단계로 자연스럽게 확장하는 근거로만 사용하세요. " +
       "특히 '노력요함' 단계는 '~하지 못한다', '~이 안 된다', '~이 부족하다'처럼 결핍·실패를 서술하지 마세요. 대신 해당 채점요소와 관련하여 '보통'보다 낮은 수준이지만 학생이 실제로 보일 수 있는 관찰 가능한 행동을 긍정문으로 서술하세요(예: 도움을 받아 ~할 수 있다, 간단한 수준에서 ~할 수 있다, 일부 요소만 ~할 수 있다 등). 매우잘함·잘함·보통 역시 모두 '~할 수 있다' 형태의 관찰 가능한 행동으로 서술하세요. " +
-      "이 채점기준표는 채점요소(criterion) 이름을 포함해 학생과 학부모에게 그대로 전달됩니다. 해당 학년군 초등학생이 이해할 수 있는 쉽고 일상적인 낱말과 표현을 쓰고, '극댓값', '극솟값'처럼 학년 수준을 벗어난 중등 이상 수학·과학 개념어나 전문 용어는 사용하지 마세요(필요하면 '가장 높은 때', '가장 낮은 때'처럼 쉬운 말로 풀어 쓰세요). 반드시 JSON 배열만 출력하세요.";
+      "이 채점기준표는 채점요소(criterion) 이름을 포함해 학생과 학부모에게 그대로 전달됩니다. 해당 학년군 초등학생이 이해할 수 있는 쉽고 일상적인 낱말과 표현을 쓰고, '극댓값', '극솟값'처럼 학년 수준을 벗어난 중등 이상 수학·과학 개념어나 전문 용어는 사용하지 마세요(필요하면 '가장 높은 때', '가장 낮은 때'처럼 쉬운 말로 풀어 쓰세요). " +
+      "교사가 정한 '채점 요구수준'을 반드시 따르세요: 각 단계가 학생에게 요구하는 정도를 그 기준에 맞추고, 지나치게 높은 요구나 조건 나열을 피하세요. 반드시 JSON 배열만 출력하세요.";
     const groundingText = state.groundingChunks.slice(0,10).map((c,i)=> "[근거"+(i+1)+" · " + docTypeLabel(c.doc_type) + "] " + c.title + " p."+c.page_from + "\n" + c.content.slice(0,500)).join("\n\n");
     const prompt = buildStandardBlock() +
       "\n선택된 평가과제: " + task.variant_label +
@@ -1717,7 +1866,8 @@ async function generateRubrics(){
       "\n평가장면: " + (task.scenario_lines||[]).join(" ") +
       "\n평가문항(처음→중간→마지막): " + (task.items||[]).map(it=>"["+it.stage+"] "+it.text).join("  /  ") +
       "\n\n근거자료:\n" + groundingText +
-      "\n\n위 평가요소마다 채점 기준(criterion)을 하나씩 만들고, 각 기준에 대해 매우잘함/잘함/보통/노력요함 4단계 서술을 작성하세요. 네 단계 모두 학생이 할 수 있는 관찰 가능한 행동으로 서술하되, '노력요함'은 결코 부정문(할 수 없다/안 된다/부족하다)으로 쓰지 말고 보통보다 낮은 수준에서 학생이 실제로 해낼 수 있는 행동을 긍정문으로 쓰세요. 서로 다른 강조점을 가진 채점기준표 2안을 제안하세요. 다음 JSON 스키마의 배열로만 출력하세요:\n" +
+      buildDemandBlock() +
+      "\n\n위 평가요소마다 채점 기준(criterion)을 하나씩 만들고, 각 기준에 대해 매우잘함/잘함/보통/노력요함 4단계 서술을 작성하세요. 네 단계 모두 학생이 할 수 있는 관찰 가능한 행동으로 서술하되, '노력요함'은 결코 부정문(할 수 없다/안 된다/부족하다)으로 쓰지 말고 보통보다 낮은 수준에서 학생이 실제로 해낼 수 있는 행동을 긍정문으로 쓰세요. 서로 다른 강조점을 가진 채점기준표 2안을 제안하되, 두 안 모두 위 채점 요구수준을 똑같이 지키세요(강조점만 다르게). 다음 JSON 스키마의 배열로만 출력하세요:\n" +
       '[{"variant_label":"가안 (짧은 특징)","criteria":[{"criterion":"...","levels":{"매우잘함":"...","잘함":"...","보통":"...","노력요함":"..."}}]}]';
 
     const result = await callLLM(system, prompt, (attempt, delay, m, flag) => {
@@ -1734,7 +1884,8 @@ async function generateRubrics(){
     const groundingSources = state.groundingChunks.slice(0,10).map(c=>({chunk_id:c.chunk_id, title:c.title, doc_type:c.doc_type, page_from:c.page_from, page_to:c.page_to}));
     if(state.performanceLevels.length) groundingSources.push({source:"performance_levels", standard_code: state.selectedStandard.code});
     const taskProposalId = task.id || null;
-    const rubricPayloads = state.rubricVariants.map(v => ({ criteria: v.criteria, grounding_sources: groundingSources }));
+    const demandUsed = computeDemand();
+    const rubricPayloads = state.rubricVariants.map(v => ({ criteria: v.criteria, grounding_sources: groundingSources, demand: { level: demandUsed.level, label: DEMAND_LEVELS[demandUsed.level].label, source: demandUsed.source } }));
     const rows = await pgInsert("rubric_proposals", rubricPayloads.map((p,i)=>({
       session_id: state.agentSessionId, task_proposal_id: taskProposalId, variant_label: state.rubricVariants[i].variant_label, payload: p
     })));
@@ -1800,7 +1951,8 @@ async function reviseSelectedRubric(){
   try{
     const system = "당신은 대한민국 초등학교 교사를 돕는 평가도구 설계 전문가입니다. 이미 작성된 4단계(매우잘함/잘함/보통/노력요함) 분석적 채점기준표 하나를 교사의 수정 요청에 따라 다시 씁니다. 요청과 관련 없는 부분은 원래 취지를 유지하되 자연스럽게 다듬으세요. " +
       "특히 '노력요함' 단계는 '~하지 못한다', '~이 안 된다', '~이 부족하다'처럼 결핍·실패를 서술하지 마세요. 대신 해당 채점요소와 관련하여 '보통'보다 낮은 수준이지만 학생이 실제로 보일 수 있는 관찰 가능한 행동을 긍정문으로 서술하세요. 매우잘함·잘함·보통 역시 모두 '~할 수 있다' 형태의 관찰 가능한 행동으로 서술하세요. " +
-      "이 채점기준표는 채점요소(criterion) 이름을 포함해 학생과 학부모에게 그대로 전달됩니다. 해당 학년군 초등학생이 이해할 수 있는 쉽고 일상적인 낱말과 표현을 쓰고, '극댓값', '극솟값'처럼 학년 수준을 벗어난 전문 용어는 사용하지 마세요. 반드시 JSON 객체 하나만 출력하세요.";
+      "이 채점기준표는 채점요소(criterion) 이름을 포함해 학생과 학부모에게 그대로 전달됩니다. 해당 학년군 초등학생이 이해할 수 있는 쉽고 일상적인 낱말과 표현을 쓰고, '극댓값', '극솟값'처럼 학년 수준을 벗어난 전문 용어는 사용하지 마세요. " +
+      "교사가 정한 '채점 요구수준'을 계속 지키세요. 교사가 수정 요청에서 요구수준을 바꿔 달라고 하면 그 요청을 따르세요. 반드시 JSON 객체 하나만 출력하세요.";
     const criteriaText = (v.criteria||[]).map(c=>{
       const lv = c.levels||{};
       return "  - " + (c.criterion||"") + " | 매우잘함: " + (lv["매우잘함"]||"") + " | 잘함: " + (lv["잘함"]||"") + " | 보통: " + (lv["보통"]||"") + " | 노력요함: " + (lv["노력요함"]||"");
@@ -1808,6 +1960,7 @@ async function reviseSelectedRubric(){
     const prompt = buildStandardBlock() +
       (task ? ("\n선택된 평가과제: " + task.variant_label) : "") +
       "\n\n현재 채점기준표 초안(" + v.variant_label + "):\n" + criteriaText +
+      buildDemandBlock() +
       "\n\n교사의 수정 요청: " + instruction +
       '\n\n위 요청을 반영해 이 채점기준표 전체를 다시 작성하세요. 다음 JSON 스키마의 객체 하나로만 출력하세요:\n' +
       '{"criteria":[{"criterion":"...","levels":{"매우잘함":"...","잘함":"...","보통":"...","노력요함":"..."}}]}';
@@ -2036,6 +2189,9 @@ function wireEvents(){
   $("btnReviseTask").onclick = reviseSelectedTask;
   $("btnToStep4").onclick = () => goToStep(3);
   $("btnGenRubrics").onclick = generateRubrics;
+  document.querySelectorAll('#demandField input[type=radio]').forEach(r => r.onchange = () => { renderDemandSummary(); saveDemand(); });
+  $("demandOverride").onchange = () => { renderDemandSummary(); saveDemand(); };
+  loadDemand();
   $("btnReviseRubric").onclick = reviseSelectedRubric;
   $("btnToStep5").onclick = () => { renderFinalPreview(); goToStep(4); };
 
